@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>U.S. Private Credit Conditions Monitor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,500;6..72,600&family=Public+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #edf0f3; --surface: #ffffff; --ink: #16222e; --muted: #556575;
+    --line: #d3dae1; --accent: #0b5c73; --accent-soft: #dcecf1; --warn: #b3261e; --ok: #1e7a45;
+    --serif: "Newsreader", Georgia, "Times New Roman", serif;
+    --sans: "Public Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1a24; --surface: #162532; --ink: #e6edf3; --muted: #93a4b5;
+      --line: #26394a; --accent: #5bb6d0; --accent-soft: #1b3544; --warn: #ff8a80; --ok: #6fcf97;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-padding-top: 1rem; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 400 15px/1.55 var(--sans); }
+  a { color: var(--accent); }
+  a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 2rem 1.25rem 3rem; }
+  h1 { font: 600 clamp(1.8rem, 4vw, 2.6rem)/1.15 var(--serif); margin: 0 0 .5rem; letter-spacing: -.01em; }
+  h2 { font: 600 1.25rem/1.3 var(--serif); margin: 0 0 .25rem; }
+  .lede { max-width: 68ch; color: var(--muted); margin: 0 0 1.75rem; }
+
+  /* Freshness ledger: refresh time and observation dates are deliberately separate */
+  .ledger { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; margin-bottom: 1.75rem; }
+  .ledger-head { display: flex; flex-wrap: wrap; gap: 1rem 2.5rem; padding: 1.1rem 1.25rem; border-bottom: 1px solid var(--line); }
+  .ledger-head div { min-width: 12rem; }
+  .ledger-head .label { color: var(--muted); font-size: .85rem; }
+  .ledger-head .big { font: 600 1.35rem/1.3 var(--serif); font-variant-numeric: tabular-nums; }
+  .ledger-head .sub { color: var(--muted); font-size: .85rem; }
+  .table-scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: .55rem 1.25rem; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { font-weight: 600; color: var(--muted); font-size: .85rem; }
+  tbody tr:last-child td { border-bottom: 0; }
+  td.num, th.num { text-align: right; }
+  .flag { color: var(--warn); font-weight: 600; }
+  .okay { color: var(--ok); }
+
+  .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1rem; margin: 0 0 1rem; }
+  .toolbar .label { color: var(--muted); font-size: .9rem; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--surface); }
+  .seg button { font: 500 .9rem var(--sans); color: var(--ink); background: transparent; border: 0; padding: .45rem .9rem; cursor: pointer; }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button[aria-pressed="true"] { background: var(--accent); color: var(--surface); }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); gap: 1.25rem; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 1.1rem 1.25rem 1.25rem; min-width: 0; }
+  .card .why { color: var(--muted); margin: 0 0 .75rem; font-size: .92rem; }
+  .chart-box { position: relative; height: 230px; }
+  dl.meta { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; margin: .9rem 0 0; font-size: .85rem; }
+  dl.meta dt { color: var(--muted); }
+  dl.meta dd { margin: 0; overflow-wrap: anywhere; }
+
+  .news { margin-top: 2rem; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 1.1rem 1.25rem; }
+  .news p.note { color: var(--muted); font-size: .9rem; margin: 0 0 .75rem; }
+  .news ul { list-style: none; margin: 0; padding: 0; }
+  .news li { display: grid; grid-template-columns: 6.5rem 1fr; gap: .15rem 1rem; padding: .6rem 0; border-top: 1px solid var(--line); }
+  .news li .when { color: var(--muted); font-size: .85rem; font-variant-numeric: tabular-nums; }
+  .news li .src { display: block; font-size: .8rem; color: var(--muted); }
+  @media (max-width: 560px) { .news li { grid-template-columns: 1fr; } }
+
+  .notes { margin-top: 2rem; color: var(--muted); font-size: .85rem; max-width: 80ch; }
+  .notes p { margin: 0 0 .5rem; }
+  #empty { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 1.25rem; }
+  #empty code { background: var(--accent-soft); padding: .1rem .35rem; border-radius: 3px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>U.S. private credit conditions monitor</h1>
+    <p class="lede">Private credit has no public index, so this page tracks what drives and stresses it: base rates, credit spreads, bank lending standards, loan performance and overall financial conditions. All charts come from U.S. official or primary data providers and refresh automatically.</p>
+  </header>
+
+  <div id="empty" hidden>
+    <h2>No data yet</h2>
+    <p>The page could not load <code>data.json</code>. Run the &ldquo;Refresh data and deploy&rdquo; workflow in the repository&rsquo;s Actions tab to create it. If you opened this file directly from your computer, serve the folder instead: <code>python -m http.server</code> inside <code>site/</code>.</p>
+  </div>
+
+  <main id="content" hidden>
+    <section class="ledger" aria-labelledby="fresh-h">
+      <div class="ledger-head">
+        <div>
+          <div class="label" id="fresh-h">Last successful refresh</div>
+          <div class="big" id="refresh-local">&nbsp;</div>
+          <div class="sub" id="refresh-utc"></div>
+        </div>
+        <div>
+          <div class="label">Newest observation across series</div>
+          <div class="big" id="newest-obs">&nbsp;</div>
+          <div class="sub">Set by each source&rsquo;s own release schedule, not by the refresh</div>
+        </div>
+      </div>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Series</th><th>Frequency</th><th class="num">Latest value</th><th>Latest observation</th><th class="num">Age</th></tr></thead>
+          <tbody id="ledger-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <div class="toolbar">
+      <span class="label" id="range-label">Chart range</span>
+      <div class="seg" role="group" aria-labelledby="range-label" id="range"></div>
+    </div>
+
+    <div class="grid" id="charts"></div>
+
+    <section class="news" aria-labelledby="news-h">
+      <h2 id="news-h">Official announcements</h2>
+      <p class="note">Press releases from the Federal Reserve and the SEC. These are context only and are not part of the charted indicators.</p>
+      <ul id="news-list"></ul>
+      <p class="note" id="news-err" hidden></p>
+    </section>
+
+    <section class="notes" aria-label="Method notes">
+      <p><strong>Units and transformations.</strong> Every chart shows levels exactly as published; nothing is rebased, indexed or converted to growth rates. No exchange rates are used, so no quotation convention applies: all series are U.S. percentages, percentage points or an index.</p>
+      <p><strong>Sample period.</strong> From <span id="sample-start"></span> where the source allows. FRED&rsquo;s licence limits the ICE BofA spread series to a rolling window of roughly three years, so those charts start later.</p>
+      <p><strong>Age</strong> is days between today and the latest observation. A quarterly series that is 60 days old is normal; the flag appears only when a series is later than its release schedule suggests.</p>
+    </section>
+  </main>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var DATA = null, charts = [], rangeYears = 5;
+  var RANGES = [["1Y", 1], ["3Y", 3], ["5Y", 5], ["Max", 0]];
+  var STALE_DAYS = { daily: 7, weekly: 14, quarterly: 140 };
+
+  function $(s) { return document.querySelector(s); }
+  function el(tag, attrs, text) {
+    var n = document.createElement(tag);
+    if (attrs) Object.keys(attrs).forEach(function (k) { n.setAttribute(k, attrs[k]); });
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  function parseDay(s) { return new Date(s + "T00:00:00Z"); }
+  function fmtDay(s) {
+    return parseDay(s).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
+  }
+  function fmtVal(v, d) { return Number(v).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }); }
+  function ageDays(s) { return Math.floor((Date.now() - parseDay(s).getTime()) / 864e5); }
+  function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+
+  function load() {
+    fetch("data.json?v=" + Date.now(), { cache: "no-store" })
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (d) { DATA = d; build(); })
+      .catch(function () { $("#empty").hidden = false; });
+  }
+
+  function build() {
+    $("#content").hidden = false;
+    var gen = new Date(DATA.generated_at_utc);
+    $("#refresh-local").textContent = gen.toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
+    $("#refresh-utc").textContent = DATA.generated_at_utc.replace("T", " ").replace("+00:00", " UTC");
+    $("#sample-start").textContent = fmtDay(DATA.sample_start);
+
+    var newest = DATA.series.map(function (s) { return s.latest_date; }).sort().pop();
+    $("#newest-obs").textContent = fmtDay(newest);
+
+    var body = $("#ledger-body");
+    DATA.series.forEach(function (s) {
+      var tr = el("tr");
+      tr.appendChild(el("td", null, s.id));
+      tr.appendChild(el("td", null, s.frequency));
+      tr.appendChild(el("td", { "class": "num" }, fmtVal(s.latest_value, s.decimals)));
+      tr.appendChild(el("td", null, fmtDay(s.latest_date)));
+      var age = ageDays(s.latest_date), late = age > STALE_DAYS[s.kind];
+      var td = el("td", { "class": "num " + (late ? "flag" : "okay") }, age + " d" + (late ? " (late)" : ""));
+      tr.appendChild(td);
+      body.appendChild(tr);
+    });
+
+    var seg = $("#range");
+    RANGES.forEach(function (r) {
+      var b = el("button", { type: "button", "aria-pressed": String(r[1] === rangeYears) }, r[0]);
+      b.addEventListener("click", function () {
+        rangeYears = r[1];
+        Array.prototype.forEach.call(seg.children, function (c) { c.setAttribute("aria-pressed", "false"); });
+        b.setAttribute("aria-pressed", "true");
+        drawCharts();
+      });
+      seg.appendChild(b);
+    });
+
+    buildCards();
+    drawCharts();
+    buildNews();
+  }
+
+  function buildCards() {
+    var grid = $("#charts");
+    DATA.series.forEach(function (s) {
+      var card = el("article", { "class": "card" });
+      card.appendChild(el("h2", null, s.name));
+      card.appendChild(el("p", { "class": "why" }, s.why));
+      var box = el("div", { "class": "chart-box" });
+      var canvas = el("canvas", { id: "c-" + s.id, role: "img", "aria-label": s.name + " over time" });
+      box.appendChild(canvas);
+      card.appendChild(box);
+
+      var dl = el("dl", { "class": "meta" });
+      function row(k, v, href) {
+        dl.appendChild(el("dt", null, k));
+        var dd = el("dd");
+        if (href) { var a = el("a", { href: href, target: "_blank", rel: "noopener" }, v); dd.appendChild(a); }
+        else dd.textContent = v;
+        dl.appendChild(dd);
+      }
+      row("Units", s.units);
+      row("Frequency", s.frequency);
+      row("Source", s.source);
+      row("Latest observation", fmtDay(s.latest_date) + " (" + fmtVal(s.latest_value, s.decimals) + ")");
+      row("Transformation", s.transformation);
+      row("FRED series", s.id, "https://fred.stlouisfed.org/series/" + s.id);
+      row("Original source", "Check against publisher", s.original_source_url);
+      card.appendChild(dl);
+      grid.appendChild(card);
+    });
+  }
+
+  function drawCharts() {
+    charts.forEach(function (c) { c.destroy(); });
+    charts = [];
+    var ink = css("--muted"), line = css("--line"), accent = css("--accent");
+    DATA.series.forEach(function (s) {
+      var pts = s.observations;
+      if (rangeYears > 0) {
+        var end = parseDay(s.latest_date), cut = new Date(end);
+        cut.setUTCFullYear(cut.getUTCFullYear() - rangeYears);
+        var cutIso = cut.toISOString().slice(0, 10);
+        pts = pts.filter(function (p) { return p[0] >= cutIso; });
+      }
+      var sparse = s.kind === "quarterly";
+      var ctx = document.getElementById("c-" + s.id).getContext("2d");
+      charts.push(new Chart(ctx, {
+        type: "line",
+        data: {
+          labels: pts.map(function (p) { return p[0]; }),
+          datasets: [{
+            label: s.name, data: pts.map(function (p) { return p[1]; }),
+            borderColor: accent, backgroundColor: accent, borderWidth: 1.75,
+            pointRadius: sparse ? 2.5 : 0, pointHoverRadius: 4, tension: 0, spanGaps: true
+          }]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false, animation: false,
+          interaction: { mode: "index", intersect: false },
+          plugins: {
+            legend: { display: false },
+            tooltip: { callbacks: {
+              title: function (items) { return fmtDay(items[0].label); },
+              label: function (item) { return fmtVal(item.parsed.y, s.decimals) + " (" + s.units + ")"; }
+            } }
+          },
+          scales: {
+            x: { grid: { display: false }, ticks: {
+              color: ink, maxRotation: 0, autoSkip: true, maxTicksLimit: 6,
+              callback: function (v) {
+                var d = parseDay(this.getLabelForValue(v));
+                return d.toLocaleDateString("en-US", { month: "short", year: "2-digit", timeZone: "UTC" });
+              } } },
+            y: { grid: { color: line }, ticks: { color: ink }, title: { display: true, text: s.units, color: ink } }
+          }
+        }
+      }));
+    });
+  }
+
+  function buildNews() {
+    var list = $("#news-list");
+    if (!DATA.news.length) list.appendChild(el("li", null, "No announcements were retrieved in the last refresh."));
+    DATA.news.forEach(function (n) {
+      var li = el("li");
+      var when = n.published ? new Date(n.published).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "";
+      li.appendChild(el("span", { "class": "when" }, when));
+      var d = el("div");
+      d.appendChild(el("a", { href: n.link, target: "_blank", rel: "noopener" }, n.title));
+      d.appendChild(el("span", { "class": "src" }, n.source));
+      li.appendChild(d);
+      list.appendChild(li);
+    });
+    if (DATA.news_errors && DATA.news_errors.length) {
+      var e = $("#news-err");
+      e.hidden = false;
+      e.textContent = "Some feeds could not be reached in the last refresh: " + DATA.news_errors.length + ".";
+    }
+  }
+
+  // Re-draw charts when the viewer switches between light and dark mode.
+  if (window.matchMedia) {
+    window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", function () { if (DATA) drawCharts(); });
+  }
+  load();
+})();
+</script>
+</body>
+</html>
